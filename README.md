@@ -15,3 +15,9 @@ Example: Publishing the agent code to GitHub or Kaggle Notebooks.
 Being able to articulate the value of the agent by preparing a writeup.
 Example: This agent reduced my blog writing process by 10 hours per week
 For bonus points, publishing a video related to the project.
+
+
+# Ideas
+- Meal planner agent (from pantry list) to suggest meals I can make and get official recipe links
+- Shopping list agent
+- 
