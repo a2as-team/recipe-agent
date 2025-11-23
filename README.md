@@ -24,7 +24,21 @@ adk web --port 8000
 
 ## TODO
 
-- [ ] Retreive recipes from RSS feed
-- [ ] Retreive recipes ingredients from recipe URL
-- [ ] Suggest recipe URLs based on ingredient match (deterministic)
 - [ ] Suggest recipes with desired ingredient
+- [x] Retreive recipes ingredients from recipe URL
+- [x] Suggest recipe URLs based on ingredient match (deterministic)
+
+## Features
+
+### recipe_research_agent
+
+- Import pantry list
+- Specify ingredients in prompt
+  
+### recipe_ingredient_agent
+
+### ingredient_match_agent
+
+## Pipeline
+
+recipe_research_agent (n = 5) -> recipe_ingredient_agent -> ingredient_match_agent -> rank top 3
