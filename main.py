@@ -1,36 +1,41 @@
+import asyncio
 import os
-import asyncio  
-from google.adk.runners import InMemoryRunner
-from app.tools import resolve_input
-from app.agent import root_agent
+from pathlib import Path
+
 from dotenv import load_dotenv
-load_dotenv() 
+from google.adk.runners import InMemoryRunner
 
-# Check if key is loaded (Optional debugging step)
-if not os.getenv("GOOGLE_API_KEY"):
-    raise ValueError
+from app.agent import root_agent
+from app.tools import resolve_input
 
-async def main():  
-    INGREDIENTS_FILE = "ingredients.txt"
+load_dotenv()
 
-    
-    if not os.path.exists(INGREDIENTS_FILE):
-        print(f"Error: The file '{INGREDIENTS_FILE}' was not found.")
+
+def _require_api_key() -> None:
+    """Ensure GOOGLE_API_KEY is available before running any agents."""
+    if not os.getenv("GOOGLE_API_KEY"):
+        raise RuntimeError(
+            "GOOGLE_API_KEY is not set. Add it to your environment or .env file."
+        )
+
+
+async def main() -> None:
+    _require_api_key()
+
+    ingredients_path = Path("app/ingredients.txt")
+    if not ingredients_path.exists():
+        print(f"Error: The file '{ingredients_path}' was not found.")
         return
 
-    
-    user_message = resolve_input(INGREDIENTS_FILE)
-
+    user_message = resolve_input(str(ingredients_path))
     print(f"\n>>> User message to root agent:\n{user_message}\n")
 
     runner = InMemoryRunner(agent=root_agent)
-
-    
-    
     response = await runner.run_debug(user_message)
 
     print("\n=== Final Output ===\n")
     print(response)
+
 
 if __name__ == "__main__":
     asyncio.run(main())

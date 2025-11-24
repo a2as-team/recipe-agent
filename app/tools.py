@@ -12,7 +12,7 @@ retry_config = types.HttpRetryOptions(
     http_status_codes=[429, 500, 503, 504],
 )
 
-def resolve_input_fn(user_input: str) -> str:
+def resolve_input(user_input: str) -> str:
     """
     Checks if the input is a file path. If yes, reads the file and returns
     a comma-separated ingredient list. Otherwise returns the raw user input.
@@ -61,10 +61,10 @@ if __name__ == "__main__":
 
     INGREDIENTS_FILE = Path(__file__).resolve().parent/"ingredients.txt"
     print("resolve_input_fn() ")
-    result1 = resolve_input_fn(INGREDIENTS_FILE)
+    result1 = resolve_input(INGREDIENTS_FILE)
     print(result1, "\n")
 
-    result2 = resolve_input_fn("Find chicken and rice recipes")
+    result2 = resolve_input("Find chicken and rice recipes")
     print(result2, "\n")
 
     print("\n fetch_webpage_content()")

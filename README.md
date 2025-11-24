@@ -12,7 +12,26 @@ Agent that suggests recipes from the pantry list from  a specified file such as 
 
 ## Architecture
 
-TODO
+![Architecture](images/architecture.png)
+
+### Agents
+
+- root_agent
+-	main_ingredients_agent
+-	recipe_research
+-	recipe_ingredient_agent
+-	recipe_ranking_agent
+
+### Tools
+
+-	resolve_input
+-	get_match_outcomes
+-	google_search
+-	fetch_webpage_content
+
+## Example
+
+![Architecture](images/ui.png)
 
 ## Resources
 
@@ -32,6 +51,8 @@ Install dependencies
   `GOOGLE_API_KEY="your-key"`
 
 ## Run agent
+
+Refer to `makefile` to automate commands
 
 Locally 
 `adk run app`
