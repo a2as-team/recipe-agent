@@ -1,8 +1,8 @@
 import os
 import asyncio  
 from google.adk.runners import InMemoryRunner
-from ingredient_recipe_agent.tools import resolve_input
-from ingredient_recipe_agent.agent import root_agent
+from app.tools import resolve_input
+from app.agent import root_agent
 from dotenv import load_dotenv
 load_dotenv() 
 

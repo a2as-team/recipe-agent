@@ -1,44 +1,41 @@
-# Pantry Recipe Agent
+# Recipe Agent
 
-Google ADK agent that suggests recipes from the pantry list in `files/ingredients.txt`.
+Agent that suggests recipes from the pantry list from  a specified file such as `files/ingredients.txt` or a specified ingredients such as `find me chicken and rice recipes`
+
+## Features
+
+- Import pantry list or specify ingredients in prompt
+- Searches recipes on google
+- Extracts ingredients from recipe website
+- Calculates matching and missing ingredients
+- Summarises agent pipeline
+
+## Architecture
+
+TODO
+
+## Resources
+
+[Project Link](https://www.kaggle.com/competitions/agents-intensive-capstone-project/overview)
+
+[Docs reference](https://google.github.io/adk-docs/get-started/python/)
 
 ## Setup
 
-- Create and activate a virtual environment and install dependencies
-  `python3 -m venv .venv`
-  `source .venv/bin/activate`
-  `pip install -r requirements.txt`
+Create and activate a virtual environment
+`python -m venv .venv && source .venv/bin/activate` # On Windows: .venv\Scripts\activate
+
+Install dependencies
+`pip install -r requirements.txt`
 
 - Configure your API key in `.env` (use the provided placeholder):  
   `GOOGLE_API_KEY="your-key"`
 
-[Docs reference](https://google.github.io/adk-docs/get-started/python/)
-
 ## Run agent
 
-adk run src
+Locally 
+`adk run app`
 
-src/
+In web ui
+`adk web --port 8000`
 
-adk web --port 8000
-
-## TODO
-
-- [ ] Suggest recipes with desired ingredient
-- [x] Retreive recipes ingredients from recipe URL
-- [x] Suggest recipe URLs based on ingredient match (deterministic)
-
-## Features
-
-### recipe_research_agent
-
-- Import pantry list
-- Specify ingredients in prompt
-  
-### recipe_ingredient_agent
-
-### ingredient_match_agent
-
-## Pipeline
-
-recipe_research_agent (n = 5) -> recipe_ingredient_agent -> ingredient_match_agent -> rank top 3
