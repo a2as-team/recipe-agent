@@ -15,12 +15,26 @@ except ModuleNotFoundError:
         get_match_outcomes,
     )
 
-GEMINI_MODEL = "gemini-2.5-flash"
-GEMINI_ = "gemini-3-pro-preview"
+GEMINI_FLASH = "gemini-2.5-flash"
+GEMINI_3 = "gemini-3-pro-preview"
 INGREDIENTS_FILE = "ingredients.txt"
 
+input_resolver_agent = Agent(
+    model=GEMINI_FLASH,
+    name="input_resolver_agent",
+    instruction="""
+    You are an input pre-processor.
+    1. Check if the user input is a file path (e.g., ends in .txt).
+    2. If it is, use `resolve_input` to get the content.
+    3. If it is standard text, use it as is.
+    4. Output the raw text content of the ingredients/request.
+    """,
+    tools=[FunctionTool(resolve_input)],
+    output_key="resolved_user_text",
+)
+
 main_ingredients_agent = Agent(
-    model=GEMINI_MODEL,
+    model=GEMINI_FLASH,
     name="main_ingredients_agent",
     instruction="""
     Analyse the provided text. It will contain a list of ingredients or a user request about food.
@@ -35,165 +49,110 @@ main_ingredients_agent = Agent(
     output_key="main_ingredients",
 )
 
-recipe_research = Agent(
-    model=GEMINI_MODEL,
-    name="recipe_research",
+recipe_research_agent = Agent(
+    model=GEMINI_FLASH,
+    name="recipe_research_agent",
     instruction="""
     You are a specialised recipe research agent.
-
-    ## Your Input
-    You will receive a JSON list of key ingredients from the previous step: 
-    ${main_ingredients_agent.main_ingredients}
-
-    ## Your Job
-    1. Formulate a Google Search query to find a single recipe that combines these ingredients.
-    2. Use the `Google Search` tool to search the web.
-    3. Choose 1 actual recipe page (avoid homepages, Pinterest, and YouTube links).
-    4. Return only the recipe URL in a string array.
-
-    ## Rules
-    - You MUST call the `Google Search` tool at least once.
-    - Do NOT invent or guess URLs.
-    - If you cannot find any suitable recipes, return an empty JSON array: [].
-    - Do NOT include any explanation, markdown, prose, or additional keys.
-
-    ## Final Output
-    Your final output must be an array of urls. For example: ["https://example.com/recipe1"]
+    
+    ## Input
+    Use the key ingredients found here: ${main_ingredients_agent.main_ingredients}
+    
+    ## Task
+    1. Build a search query with these ingredients + "recipe".
+    2. Call `Google Search`.
+    3. Select EXACTLY ONE URL starting with "http".
+    
+    ## Output format
+    Return ONLY a JSON array containing the single URL string.
+    Example: ["https://example.com/my-recipe"]
     """,
     tools=[google_search],
-    output_key="suggested_recipes",
+    output_key="suggested_recipe_url",
 )
 
 recipe_ingredient_agent = Agent(
     name="recipe_ingredient_agent",
-    model=GEMINI_MODEL,
-    description="Fetches a recipe page and extracts ingredients.",
+    model=GEMINI_FLASH,
     instruction="""
-You are a specialised recipe ingredient extraction agent.
-
-You will always work with the URL selected by the recipe research step:
-${recipe_research.suggested_recipes[0]}
-
-## Workflow
-
-1. Call `fetch_webpage_content` with the URL:
-   ${recipe_research.suggested_recipes[0]}
-2. From the fetched text, extract all ingredient lines.
-3. Return them as a JSON array of strings.
-
-Example:
-[
-  "2 cups self-raising flour",
-  "125 g unsalted butter, softened"
-]
-
-## Rules
-
-- Use ONLY the URL: ${recipe_research.suggested_recipes[0]}.
-- Do NOT include explanations or extra keys.
-- Output must be a valid JSON array of strings.
-""",
-    tools=[fetch_webpage_content],
+    You are a recipe ingredient extraction agent.
+    
+    ## Input
+    You will receive a JSON list containing a URL from the previous agent:
+    ${recipe_research.suggested_recipe_url}
+    
+    ## Task
+    1. Parse the JSON to get the actual URL string.
+    2. Call `fetch_webpage_content` with that URL.
+    3. Extract all ingredient lines.
+    
+    ## Output
+    Return a JSON array of strings representing the recipe ingredients.
+    """,
+    tools=[FunctionTool(fetch_webpage_content)],
     output_key="recipe_ingredients",
 )
 
 recipe_ranking_agent = Agent(
     name="recipe_ranking_agent",
-    model=GEMINI_MODEL,
-    description="Compares user ingredients with recipe ingredients.",
+    model=GEMINI_FLASH,
+    description="Compares ingredients and returns structured match data.",
     instruction="""
-You are a culinary matching agent.
+    You are a logic agent. Do not chat. return Data only.
 
-## Input
+    ## Context
+    1. User Ingredients: ${input_resolver_agent.resolved_user_text}
+    2. Recipe Ingredients: ${recipe_ingredient_agent.recipe_ingredients}
 
-You will receive a prompt containing two sections:
+    ## Task
+    1. Identify which user ingredients match the recipe.
+    2. Identify which recipe ingredients are missing.
+    3. Return a JSON object.
 
-User Ingredients: <text or list of ingredients>
-Recipe Ingredients: <text or list of ingredients>
-
-Your job is to:
-1. Interpret both as ingredient lists.
-2. Treat ingredient names semantically (e.g. "tinned tomatoes" ≈ "canned tomatoes").
-3. Decide which user ingredients are present in the recipe.
-
-## Output
-
-Return a single JSON object with:
-
-{
-  "matched_ingredients": ["tomatoes", "tofu"]
-}
-
-## Rules
-
-- Only include the key "matched_ingredients".
-- "matched_ingredients" must be an array of strings.
-- Do NOT add any other keys.
-- Do NOT output prose or markdown.
-- Output must be valid JSON.
-""",
-    tools=[],
-    output_key="match_result",
+    ## Output Format
+    {
+        "matched": ["list", "of", "strings"],
+        "missing": ["list", "of", "strings"],
+    }
+    """,
+    tools=[FunctionTool(get_match_outcomes)], 
+    output_key="match_data",
 )
 
-resolve_input_tool = FunctionTool(resolve_input)
-get_match_outcomes_tool = FunctionTool(get_match_outcomes)
+display_agent = Agent(
+    name="display_agent",
+    model=GEMINI_FLASH, # You might use a Pro model here for better formatting if budget allows
+    description="Formats the final output for the user.",
+    instruction="""
+    You are the final presentation agent. 
+    Your goal is to present a clean, readable recipe card to the user using British English.
+
+    ## Data Sources
+    - Recipe URL: ${recipe_research.suggested_recipe_url}
+    - Match Data: ${recipe_ranking_agent.match_data}
+
+    ## formatting Instructions
+    Create a Markdown summary:
+    1. **Headline**: A fun title based on the recipe.
+    2. **The Link**: clearly display the Recipe URL.
+    4. **You Need**: List the items from the 'missing' list in the data.
+    5. **Your Have**: List the items from the 'matched' list in the data.
+
+    """,
+    output_key="final_display",
+)
 
 recipe_pipeline = SequentialAgent(
     name="recipe_pipeline",
     description="End-to-end recipe selection and ingredient matching.",
     sub_agents=[
+        input_resolver_agent,
         main_ingredients_agent,
-        recipe_research,
+        recipe_research_agent,
         recipe_ingredient_agent,
         recipe_ranking_agent,
+        display_agent,
     ],
 )
 
-root_agent = Agent(
-    model=GEMINI_MODEL,
-    name="root_agent",
-    description="Coordinator: Handles file inputs and delegates to the recipe pipeline.",
-    instruction="""
-You are the root coordinator for a recipe planning assistant.
-
-## Workflow
-
-1. Analyse the user's input:
-   - If it looks like a file path, use the `resolve_input` tool to read its contents.
-   - Otherwise, treat the input text as the ingredient list.
-
-   Store the resulting comma-separated ingredient string as `user_ingredients`,
-   and interpret it as a list by splitting on commas.
-
-2. Pass `user_ingredients` into the recipe pipeline to:
-   - Find a recipe URL.
-   - Extract recipe ingredients.
-   - Compute `matched_ingredients` via the `recipe_ranking_agent`.
-
-3. Call the `get_match_outcomes` tool with:
-   - `matched_ingredients`: from ${recipe_ranking_agent.match_result.matched_ingredients}
-   - `all_ingredients`: the full list parsed from `user_ingredients`.
-
-4. Build and return a JSON object. Also display this result to the user.
-
-{
-  "recipe_url": "<the selected recipe URL as a string>",
-  "ingredients": ${recipe_ingredient_agent.recipe_ingredients},
-  "match_outcomes": {
-    "contained_ingredients": [...],
-    "missing_ingredients": [...]
-  }
-}
-
-## Output rules
-
-- Output MUST be valid JSON.
-- Only include the keys "recipe_url", "ingredients", and "match_outcomes".
-- Do NOT include explanations, markdown, or any extra keys.
-""",
-    tools=[resolve_input_tool, get_match_outcomes_tool],
-    sub_agents=[recipe_pipeline],
-    output_key="final_response",
-)
-
+root_agent = recipe_pipeline
