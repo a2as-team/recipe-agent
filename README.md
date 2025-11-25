@@ -7,9 +7,10 @@ Agent that suggests recipes from the pantry list from  a specified file such as 
 ## Features
 
 - Import pantry list or specify ingredients in prompt
-- Searches recipes on google
+- Searches recipes on google based on key ingredients
 - Extracts ingredients from recipe website
 - Calculates matching and missing ingredients
+- Summarises ingredients you have (core ingredients) and ingredients you need (other ingredients)
 
 ## Architecture
 
@@ -39,16 +40,9 @@ Agent that suggests recipes from the pantry list from  a specified file such as 
 
 [Example Ingredient lists](documentation/demo/ingredients_list.txt)
 
-### Video demo
-
-<video controls width="640">
-  <source src="documentation/demo/demo.mov" type="video/quicktime">
-  Your browser does not support the video tag.
-</video>
-
 ## Setup
 
-Create and activate a virtual environment
+Create and activate a virtual environment from project root directory
 `python -m venv .venv && source .venv/bin/activate` # On Windows: .venv\Scripts\activate
 
 Install dependencies
@@ -58,20 +52,24 @@ Configure API key
 
 [You can manage your API key on google cloud studio here](https://console.cloud.google.com/apis/credentials)
 
+`cd app`
+
 `echo "GOOGLE_GENAI_USE_VERTEXAI=True" >> app/.env`
+
 `echo "GOOGLE_API_KEY=YOUR_AI_STUDIO_API_KEY" >> app/.env`
 
-- Configure your API key in `.env` (use the provided placeholder):  
-  `GOOGLE_API_KEY="your-key"`
+Your API key should be in the .env file in app/
 
 ## Run agent
 
-Refer to `makefile` to automate commands
+Refer to `makefile` to automate commands like `make run`
 
-Locally 
+Run Locally 
+
 `adk run app`
 
 In web ui
+
 `adk web --port 8000`
 
 ## Further Resources
@@ -79,3 +77,10 @@ In web ui
 [Project Link](https://www.kaggle.com/competitions/agents-intensive-capstone-project/overview)
 
 [Docs reference](https://google.github.io/adk-docs/get-started/python/)
+
+### Video demo
+
+<video controls width="640">
+  <source src="documentation/demo/demo.mov" type="video/quicktime">
+  Your browser does not support the video tag.
+</video>
