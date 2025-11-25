@@ -1,6 +1,7 @@
-from google.adk.agents import Agent, SequentialAgent
+from google.adk.agents import Agent, SequentialAgent, LoopAgent
 from google.adk.tools import FunctionTool
 from google.adk.tools.google_search_tool import google_search
+from google.adk.tools.tool_context import ToolContext
 
 try:  
     from app.tools import (
@@ -17,7 +18,112 @@ except ModuleNotFoundError:
 
 GEMINI_FLASH = "gemini-2.5-flash"
 GEMINI_3 = "gemini-3-pro-preview"
-INGREDIENTS_FILE = "ingredients.txt"
+MAX_LOOP_ITERATIONS = 3
+
+def exit_loop(tool_context: ToolContext, url: str):
+    """
+    Called when a valid recipe URL is found.
+    Escalates to stop the LoopAgent and returns the approved URL.
+    """
+    print(f"[exit_loop] Approved recipe URL: {url}")
+    tool_context.actions.escalate = True
+    return {
+        "status": "approved",
+        "url": url,
+    }
+
+recipe_search_agent = Agent(
+    model=GEMINI_FLASH,
+    name="recipe_search_agent",
+    instruction="""
+You are a focused recipe URL finder.
+
+## Inputs
+
+- Main ingredients: ${main_ingredients_agent.main_ingredients}
+- Previously rejected URLs: ${url_critic_agent.rejected_urls}
+
+## Task
+
+1. Create a short Google search query that combines the main ingredients and the word "recipe".
+2. Call the `google_search` tool with this query.
+3. From the search results, choose ONE URL that:
+   - Looks like a single concrete recipe page (not a list of many recipes),
+   - Is not a video-only page,
+   - Is not already in `Previously rejected URLs`.
+
+## Output
+
+Return strictly a JSON array with ONE string: the chosen URL.
+
+Example:
+[
+  "https://www.bbcgoodfood.com/recipes/example"
+]
+
+Only output the JSON array, nothing else.
+""",
+    tools=[google_search],
+    output_key="candidate_url",
+)
+
+url_critic_agent = Agent(
+    model=GEMINI_FLASH,
+    name="url_critic_agent",
+    instruction="""
+You are a simple Quality Control agent that decides whether a candidate URL is a usable recipe.
+
+## Inputs
+
+- Candidate URL (JSON array with one string): ${recipe_search_agent.candidate_url}
+- Previously rejected URLs: ${url_critic_agent.rejected_urls}
+
+Treat the candidate as:
+- The first (and only) element of the JSON array.
+
+## Steps
+
+1. Use the first element of the candidate URL array as the URL.
+2. Call `fetch_webpage_content` on this URL.
+3. Inspect the returned text and decide if this page is a **single recipe page**:
+   - It SHOULD contain:
+     - An ingredients list, and
+     - Cooking instructions / method (steps).
+
+## If the URL is valid
+
+- Call the `exit_loop` tool with the URL as argument.
+- Do NOT output any JSON or text yourself (the tool result is enough).
+
+## If the URL is NOT valid
+
+Return a JSON object of the form:
+
+{
+  "rejected_urls": [ ... all previous rejected URLs plus this candidate URL ... ],
+  "final_url": ""
+}
+
+Rules:
+- When returning JSON yourself, only use the keys "rejected_urls" and "final_url".
+- Do NOT add explanations or any extra fields.
+""",
+    tools=[
+        FunctionTool(fetch_webpage_content),
+        FunctionTool(exit_loop),
+    ],
+    output_key="validation_result",
+)
+
+recipe_verification_loop = LoopAgent(
+    name="recipe_verification_loop",
+    description="Iteratively searches for and validates a recipe URL.",
+    sub_agents=[
+        recipe_search_agent,
+        url_critic_agent,
+    ],
+    max_iterations=MAX_LOOP_ITERATIONS,
+)
 
 input_resolver_agent = Agent(
     model=GEMINI_FLASH,
@@ -49,28 +155,6 @@ main_ingredients_agent = Agent(
     output_key="main_ingredients",
 )
 
-recipe_research_agent = Agent(
-    model=GEMINI_FLASH,
-    name="recipe_research_agent",
-    instruction="""
-    You are a specialised recipe research agent.
-    
-    ## Input
-    Use the key ingredients found here: ${main_ingredients_agent.main_ingredients}
-    
-    ## Task
-    1. Build a search query with these ingredients + "recipe".
-    2. Call `Google Search`.
-    3. Select EXACTLY ONE URL starting with "http".
-    
-    ## Output format
-    Return ONLY a JSON array containing the single URL string.
-    Example: ["https://example.com/my-recipe"]
-    """,
-    tools=[google_search],
-    output_key="suggested_recipe_url",
-)
-
 recipe_ingredient_agent = Agent(
     name="recipe_ingredient_agent",
     model=GEMINI_FLASH,
@@ -78,14 +162,16 @@ recipe_ingredient_agent = Agent(
     You are a recipe ingredient extraction agent.
     
     ## Input
-    You will receive a JSON list containing a URL from the previous agent:
-    ${recipe_research.suggested_recipe_url}
+    You will receive a JSON object from the previous validation step:
+    ${url_critic_agent.validation_result}
     
+    This object contains the approved URL in the field "url".
+
     ## Task
-    1. Parse the JSON to get the actual URL string.
+    1. Read the "url" field from the validation_result.
     2. Call `fetch_webpage_content` with that URL.
     3. Extract all ingredient lines.
-    
+
     ## Output
     Return a JSON array of strings representing the recipe ingredients.
     """,
@@ -128,15 +214,16 @@ display_agent = Agent(
     Your goal is to present a clean, readable recipe card to the user using British English.
 
     ## Data Sources
-    - Recipe URL: ${recipe_research.suggested_recipe_url}
+    - Recipe URL: ${url_critic_agent.validation_result.url}
     - Match Data: ${recipe_ranking_agent.match_data}
 
     ## formatting Instructions
     Create a Markdown summary:
-    1. **Headline**: A fun title based on the recipe.
-    2. **The Link**: clearly display the Recipe URL.
-    4. **You Need**: List the items from the 'missing' list in the data.
-    5. **Your Have**: List the items from the 'matched' list in the data.
+    1. **Headline**: Recipe Title.
+    2. **Link**: clearly display the Recipe URL.
+    4. **Core Ingredients**: List the items from the 'matched' list in the data.
+    5. **Other Ingredients**: List the items from the 'missing' list in the data.
+    
 
     """,
     output_key="final_display",
@@ -148,11 +235,12 @@ recipe_pipeline = SequentialAgent(
     sub_agents=[
         input_resolver_agent,
         main_ingredients_agent,
-        recipe_research_agent,
+        recipe_verification_loop,
         recipe_ingredient_agent,
         recipe_ranking_agent,
         display_agent,
     ],
 )
+
 
 root_agent = recipe_pipeline

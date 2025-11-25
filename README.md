@@ -17,18 +17,21 @@ Agent that suggests recipes from the pantry list from  a specified file such as 
 
 ### Agents
 
-- root_agent
--	main_ingredients_agent
--	recipe_research
--	recipe_ingredient_agent
--	recipe_ranking_agent
+- `input_resolver_agent` – resolves file path vs free text
+- `main_ingredients_agent` – extracts key ingredients from user text for search
+- `recipe_search_agent` – finds recipe URLs via Google search based on key ingredients
+- `url_critic_agent` – validates search agent URLs and can call `exit_loop`
+- `recipe_verification_loop` – LoopAgent that iterates search and critiques search
+- `recipe_ingredient_agent` – fetches the recipe page and extracts ingredients
+- `recipe_ranking_agent` – compares user ingredients vs recipe ingredients 
+- `display_agent`  - summarises the data as markdown output for the user
 
 ### Tools
 
--	resolve_input
--	get_match_outcomes
--	google_search
--	fetch_webpage_content
+- `resolve_input` – extracts user input when it is a file path
+- `get_match_outcomes` – computes matched and missing ingredients by comparing sets
+- `google_search` 
+- `fetch_webpage_content` – fetches page HTML/text from a URL
 
 ## Examples
 
@@ -38,8 +41,8 @@ Agent that suggests recipes from the pantry list from  a specified file such as 
 
 ### Video demo
 
-<video width="640" height="480" controls>
-  <source src="documentation/demo/" type="video/mp4">
+<video controls width="640">
+  <source src="documentation/demo/demo.mov" type="video/quicktime">
   Your browser does not support the video tag.
 </video>
 
@@ -76,4 +79,3 @@ In web ui
 [Project Link](https://www.kaggle.com/competitions/agents-intensive-capstone-project/overview)
 
 [Docs reference](https://google.github.io/adk-docs/get-started/python/)
-
