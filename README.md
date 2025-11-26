@@ -4,7 +4,7 @@ Agent that suggests recipes from the pantry list from  a specified file such as 
 
 [Project Description](documentation/project_description.md)
 
-## Features
+## Key Features
 
 - Import pantry list or specify ingredients in prompt
 - Searches recipes on google based on key ingredients
@@ -18,7 +18,7 @@ Agent that suggests recipes from the pantry list from  a specified file such as 
 
 ### Agents
 
-- `input_resolver_agent` – resolves file path vs free text
+- `input_agent` – resolves file path vs free text
 - `main_ingredients_agent` – extracts key ingredients from user text for search
 - `recipe_search_agent` – finds recipe URLs via Google search based on key ingredients
 - `url_critic_agent` – validates search agent URLs and can call `exit_loop`
@@ -36,16 +36,26 @@ Agent that suggests recipes from the pantry list from  a specified file such as 
 
 ## Examples
 
+![UI](documentation/demo/user_interface.png)
+
 [See Examples Here](documentation/example.md)
 
 [Example Ingredient lists](documentation/demo/ingredients_list.txt)
 
 ## Setup
 
+Prerequisites: `Python, Pip`
+
+Install the [ADK package](https://google.github.io/adk-docs/get-started/python/)
+
+`pip install google-adk`
+
 Create and activate a virtual environment from project root directory
-`python -m venv .venv && source .venv/bin/activate` # On Windows: .venv\Scripts\activate
+
+`python -m venv .venv && source .venv/bin/activate` On Windows: `.venv\Scripts\activate`)
 
 Install dependencies
+
 `pip install -r requirements.txt`
 
 Configure API key
@@ -62,15 +72,19 @@ Your API key should be in the .env file in app/
 
 ## Run agent
 
-Refer to `makefile` to automate commands like `make run`
+From root directory
 
-Run Locally 
+### Run Locally 
 
 `adk run app`
 
-In web ui
+### In web ui
 
 `adk web --port 8000`
+
+### Makefile
+
+Refer to `makefile` for further commands
 
 ## Further Resources
 
@@ -84,3 +98,10 @@ In web ui
   <source src="documentation/demo/demo.mov" type="video/quicktime">
   Your browser does not support the video tag.
 </video>
+
+## Future Features
+
+- Run pipeline in parallel to suggest and rank multiple recipes.
+- Store recipe text content in model context to allow users to ask follow up questions on recipe.
+- Deploy to API with JSON output for application integration.
+- Integrate agent with a shopping list application.
