@@ -1,0 +1,265 @@
+manifest:
+  version: "0.1.3"
+  schema: https://a2as.org/cert/schema
+  subject:
+    name: hughmancoder/recipe-agent
+    source: https://github.com/hughmancoder/recipe-agent
+    branch: main
+    commit: "31b1e447"
+    scope: [app/tools.py, app/search_agent.py, app/agent.py, main.py]
+  issued:
+    by: A2AS.org
+    at: '2026-02-11T17:01:52Z'
+    url: https://a2as.org/certified/agents/hughmancoder/recipe-agent
+  signatures:
+    digest: sha256:Hzw4WDFt7-2l7mAdxUhqAPTtUciBvcJL8Vej3-kKW7k
+    key: ed25519:NJ8j7UlWLYSgdXsWQsTd22A_r8P7yAztR_zjevRfy-M
+    sig: ed25519:hUZqJV7wUWJXCuwL0RZ8Znn6WaBJ50aDlIURvKDiVM7iPgYBxwBTbE6uYGzhaHtV-FVI7AhRR3xMWk-bcYwgCw
+
+agents:
+  display_agent:
+    type: instance
+    models: [gemini-2.5-flash]
+    params:
+      name: display_agent
+      description: Formats the final output for the user.
+      instruction: [You are the final presentation agent., 'Your goal is to present a clean, readable recipe card to the user
+          using British English.', '## Data Sources', '- Recipe URL: ${url_critic_agent.validation_result.url}', '- Match
+          Data: ${recipe_ranking_agent.match_data}', '## formatting Instructions', 'Create a Markdown summary:', '1. **Headline**:
+          Recipe Title.', '2. **Link**: clearly display the Recipe URL.', '4. **Core Ingredients**: List the items from the
+          ''matched'' list in the data.', '5. **Other Ingredients**: List the items from the ''missing'' list in the data.']
+      output_key: final_display
+  input_agent:
+    type: instance
+    models: [gemini-2.5-flash]
+    tools: [resolve_input]
+    params:
+      name: input_agent
+      instruction: [You are an input pre-processor., '1. Check if the user input is a file path (e.g., ends in .txt).', '2.
+          If it is, use `resolve_input` to get the content.', '3. If it is standard text, use it as is.', 4. Output the raw
+          text content of the ingredients/request.]
+      output_key: resolved_user_text
+  main_ingredients_agent:
+    type: instance
+    models: [gemini-2.5-flash]
+    params:
+      name: main_ingredients_agent
+      instruction: [Analyse the provided text. It will contain a list of ingredients or a user request about food., 1. Identify
+          all available ingredients., '2. Select 1-3 ''key'' ingredients that form the base of a solid meal (e.g. proteins,
+          main vegetables).', 3. Return strictly a JSON list of strings., 'Example Output:', '[ "tomatoes", "salt", "tofu"
+          ]']
+      output_key: main_ingredients
+  recipe_ingredient_agent:
+    type: instance
+    models: [gemini-2.5-flash]
+    tools: [fetch_webpage_content]
+    params:
+      name: recipe_ingredient_agent
+      instruction: [You are a recipe ingredient extraction agent., '## Input', 'You will receive a JSON object from the previous
+          validation step:', '${url_critic_agent.validation_result}', This object contains the approved URL in the field "url".,
+        '## Task', 1. Read the "url" field from the validation_result., 2. Call `fetch_webpage_content` with that URL., 3.
+          Extract all ingredient lines., '## Output', Return a JSON array of strings representing the recipe ingredients.]
+      output_key: recipe_ingredients
+  recipe_pipeline:
+    type: instance
+    params:
+      name: recipe_pipeline
+      description: End-to-end recipe selection and ingredient matching.
+      sub_agents: [input_agent, main_ingredients_agent, recipe_verification_loop, recipe_ingredient_agent, recipe_ranking_agent,
+        display_agent]
+  recipe_ranking_agent:
+    type: instance
+    models: [gemini-2.5-flash]
+    tools: [get_match_outcomes]
+    params:
+      name: recipe_ranking_agent
+      description: Compares ingredients and returns structured match data.
+      instruction: [You are a logic agent. Do not chat. return Data only., '## Context', '1. User Ingredients: ${input_agent.resolved_user_text}',
+        '2. Recipe Ingredients: ${recipe_ingredient_agent.recipe_ingredients}', '## Task', 1. Identify which user ingredients
+          match the recipe., 2. Identify which recipe ingredients are missing., 3. Return a JSON object., '## Output Format',
+        '{', '"matched": ["list", "of", "strings"],', '"missing": ["list", "of", "strings"],', '}']
+      output_key: match_data
+  recipe_search_agent:
+    type: instance
+    models: [gemini-2.5-flash]
+    tools: [google_search]
+    params:
+      name: recipe_search_agent
+      instruction: [You are a focused recipe URL finder., '## Inputs', '- Main ingredients: ${main_ingredients_agent.main_ingredients}',
+        '- Previously rejected URLs: ${url_critic_agent.rejected_urls}', '## Task', 1. Create a short Google search query
+          that combines the main ingredients and the word "recipe"., 2. Call the `google_search` tool with this query., '3.
+          From the search results, choose ONE URL that:', '- Looks like a single concrete recipe page (not a list of many
+          recipes),', '- Is not a video-only page,', '- Is not already in `Previously rejected URLs`.', '## Output', 'Return
+          strictly a JSON array with ONE string: the chosen URL.', 'Example:', '[', '"https://www.bbcgoodfood.com/recipes/example"',
+        ']', 'Only output the JSON array, nothing else.']
+      output_key: candidate_url
+  recipe_verification_loop:
+    type: instance
+    params:
+      name: recipe_verification_loop
+      description: Iteratively searches for and validates a recipe URL.
+      max_iterations: "3"
+      sub_agents: [recipe_search_agent, url_critic_agent]
+  url_critic_agent:
+    type: instance
+    models: [gemini-2.5-flash]
+    tools: [fetch_webpage_content, exit_loop]
+    params:
+      name: url_critic_agent
+      instruction: [You are a simple Quality Control agent that decides whether a candidate URL is a usable recipe., '## Inputs',
+        '- Previously rejected URLs: ${url_critic_agent.rejected_urls}', 'Treat the candidate as:', '- The first (and only)
+          element of the JSON array.', '## Steps', 1. Use the first element of the candidate URL array as the URL., 2. Call
+          `fetch_webpage_content` on this URL., '3. Inspect the returned text and decide if this page is a **single recipe
+          page**:', '- It SHOULD contain:', '- An ingredients list, and', '- Cooking instructions / method (steps).', '##
+          If the URL is valid', '- Call the `exit_loop` tool with the URL as argument.', '- Do NOT output any JSON or text
+          yourself (the tool result is enough).', '## If the URL is NOT valid', 'Return a JSON object of the form:', '{',
+        '"rejected_urls": [ ... all previous rejected URLs plus this candidate URL ... ],', '"final_url": ""', '}', 'Rules:',
+        '- When returning JSON yourself, only use the keys "rejected_urls" and "final_url".', '- Do NOT add explanations or
+          any extra fields.']
+      output_key: validation_result
+
+models:
+  gemini-2.5-flash:
+    type: literal
+    agents: [recipe_search_agent, url_critic_agent, input_agent, main_ingredients_agent, recipe_ingredient_agent, recipe_ranking_agent,
+      display_agent]
+
+tools:
+  exit_loop:
+    type: wrapper
+    agents: [url_critic_agent]
+    params:
+      wrapper: FunctionTool
+      wraps: exit_loop
+      description: |-
+        Called when a valid recipe URL is found.
+        Escalates to stop the LoopAgent and returns the approved URL.
+  fetch_webpage_content:
+    type: wrapper
+    agents: [url_critic_agent, recipe_ingredient_agent]
+    params:
+      wrapper: FunctionTool
+      wraps: fetch_webpage_content
+      description: Fetches the text content from a URL for the agent to read.
+  get_match_outcomes:
+    type: wrapper
+    agents: [recipe_ranking_agent]
+    params:
+      wrapper: FunctionTool
+      wraps: get_match_outcomes
+      description: |-
+        Given matched ingredients and the full list of user ingredients,
+        return which are contained and which are missing.
+  google_search:
+    type: module
+    agents: [recipe_search_agent]
+  resolve_input:
+    type: wrapper
+    agents: [input_agent]
+    params:
+      wrapper: FunctionTool
+      wraps: resolve_input
+      description: |-
+        Checks if the input is a file path. If yes, reads the file and returns
+        a comma-separated ingredient list. Otherwise returns the raw user input.
+
+teams:
+  recipe_pipeline:
+    type: sequential
+    agents: [recipe_pipeline, input_agent, main_ingredients_agent, recipe_verification_loop, recipe_ingredient_agent, recipe_ranking_agent,
+      display_agent]
+  recipe_verification_loop:
+    type: loop
+    agents: [recipe_verification_loop, recipe_search_agent, url_critic_agent]
+
+imports:
+  Agent: google.adk.agents.Agent
+  Any: typing.Any
+  asyncio: asyncio
+  BeautifulSoup: bs4.BeautifulSoup
+  Dict: typing.Dict
+  fetch_webpage_content: tools.fetch_webpage_content
+  FunctionTool: google.adk.tools.FunctionTool
+  get_match_outcomes: tools.get_match_outcomes
+  google_search: google.adk.tools.google_search_tool.google_search
+  InMemoryRunner: google.adk.runners.InMemoryRunner
+  List: typing.List
+  load_dotenv: dotenv.load_dotenv
+  LoopAgent: google.adk.agents.LoopAgent
+  os: os
+  Path: pathlib.Path
+  recipe_verification_loop: app.search_agent.recipe_verification_loop
+  requests: requests
+  resolve_input: app.tools.resolve_input
+  root_agent: app.agent.root_agent
+  SequentialAgent: google.adk.agents.SequentialAgent
+  ToolContext: google.adk.tools.tool_context.ToolContext
+  types: google.genai.types
+
+functions:
+  _require_api_key:
+    type: sync
+    module: main
+    params:
+      returns: None
+  exit_loop:
+    type: sync
+    module: app.search_agent
+    args: [tool_context, url]
+  fetch_webpage_content:
+    type: sync
+    module: app.tools
+    args: [url]
+    params:
+      returns: str
+  get_match_outcomes:
+    type: sync
+    module: app.tools
+    args: [matched_ingredients, all_ingredients]
+    params:
+      returns: Dict
+  main:
+    type: async
+    module: main
+    params:
+      returns: None
+  resolve_input:
+    type: sync
+    module: app.tools
+    args: [user_input]
+    params:
+      returns: str
+
+variables:
+  GOOGLE_API_KEY:
+    type: env
+    params:
+      caller: [os.getenv]
+      path: [main]
+
+files:
+  app/ingredients.txt:
+    type: literal
+    actions: [read]
+    params:
+      caller: [main]
+  ingredients.txt:
+    type: literal
+    actions: [read]
+    params:
+      path: [Path.resolve.parent]
+  ingredients_path:
+    type: literal
+    actions: [read]
+    params:
+      caller: [Path('app/ingredients.txt')]
+
+networks:
+  blueprint.bryanjohnson.com:
+    type: api
+    actions: [GET]
+    urls: [/blogs/recipes/grain-free-porridge-with-butterfly-pea-flower]
+    protocols: [https]
+    ports: ["443"]
+    params:
+      caller: [fetch_webpage_content]
